@@ -14,6 +14,7 @@ import com.pegah.tv.data.playlist.XtLive
 import com.pegah.tv.data.playlist.XtVod
 import com.pegah.tv.data.playlist.Xtream
 import com.pegah.tv.data.store.SettingsStore
+import com.pegah.tv.player.STREAM_UA
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -32,6 +33,10 @@ class PegahViewModel(app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
+        // manda User-Agent como o Saimo faz — muitos provedores fecham a conexão sem isso
+        .addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("User-Agent", STREAM_UA).build())
+        }
         .build()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
