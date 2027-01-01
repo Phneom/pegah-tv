@@ -1,0 +1,8 @@
+<resources>
+    <!-- Tema base da Activity (antes do Compose assumir). Fundo escuro do PegaH. -->
+    <style name="Theme.PegahTV" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+    </style>
+</resources>

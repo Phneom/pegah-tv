@@ -1,0 +1,36 @@
+name: Build APK (PegaH TV)
+
+# Compila o APK na nuvem do GitHub (runners x86 com ferramentas oficiais).
+# Roda a cada push e também quando você aperta "Run workflow" na aba Actions.
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compilar APK de debug
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Publicar o APK como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: PegaH-TV-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
