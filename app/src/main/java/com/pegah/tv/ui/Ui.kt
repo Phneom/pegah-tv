@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.pegah.tv.data.model.MediaItem
 import com.pegah.tv.player.VideoPlayer
 import com.pegah.tv.ui.theme.Brand
 import com.pegah.tv.ui.theme.screenBackground
@@ -139,10 +141,7 @@ private fun HomeScreen(onOpenCanais: () -> Unit, onOpenFontes: () -> Unit, onPla
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("pegah", style = MaterialTheme.typography.headlineLarge, color = Brand.Red)
-            Row {
-                IconButton(onClick = onOpenCanais) { Icon(Icons.Filled.LiveTv, "Canais", tint = Brand.Text) }
-                IconButton(onClick = onOpenFontes) { Icon(Icons.Filled.Settings, "Fontes", tint = Brand.Text) }
-            }
+            IconButton(onClick = onOpenFontes) { Icon(Icons.Filled.Settings, "Fontes", tint = Brand.Text) }
         }
         // ao vivo agora
         SectionTitle("Ao vivo agora", "ver tudo", onOpenCanais)
@@ -203,29 +202,28 @@ private fun BrowseScreen(title: String, hero: Poster, rows: List<Pair<String, Li
 }
 
 @Composable
-private fun CanaisScreen(onPlay: () -> Unit) {
+private fun CanaisScreen(vm: PegahViewModel, onPlay: (String) -> Unit, onOpenFontes: () -> Unit) {
+    val canais = vm.liveChannels
     LazyColumn(Modifier.screenBackground(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Canais ao vivo", style = MaterialTheme.typography.headlineLarge, color = Brand.Text, modifier = Modifier.padding(bottom = 6.dp)) }
-        items(Sample.canais) { c ->
+        item { Text("TV ao vivo", style = MaterialTheme.typography.headlineLarge, color = Brand.Text, modifier = Modifier.padding(bottom = 6.dp)) }
+        if (vm.loading) item { Text("Carregando sua lista…", color = Brand.Dim, style = MaterialTheme.typography.bodyMedium) }
+        vm.error?.let { e -> item { Text(e, color = Brand.Red, style = MaterialTheme.typography.bodyMedium) } }
+        if (!vm.loading && canais.isEmpty()) {
+            item { EmptyHint(onOpenFontes) }
+        }
+        items(canais) { c ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brand.Surface).clickable { onPlay() }.padding(12.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brand.Surface).clickable { onPlay(c.streamUrl) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(c.cor), contentAlignment = Alignment.Center) {
-                    Text(c.sigla, color = Color(0xFF0A0F10), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                val sig = c.title.take(2).uppercase()
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Brand.Surface2), contentAlignment = Alignment.Center) {
+                    Text(sig, color = Brand.Text, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.nome, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1)
-                        if (c.live) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Brand.Red).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                Text("AO VIVO", color = Brand.OnRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    Text("Agora · ${c.agora}", style = MaterialTheme.typography.labelSmall, color = Brand.Dim, maxLines = 1)
+                    Text(c.title, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1)
+                    c.group?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.Dim, maxLines = 1) }
                 }
                 Icon(Icons.Filled.PlayArrow, "Assistir", tint = Brand.Red)
             }
@@ -234,41 +232,62 @@ private fun CanaisScreen(onPlay: () -> Unit) {
 }
 
 @Composable
-private fun FontesScreen() {
+private fun EmptyHint(onOpenFontes: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Filled.LiveTv, null, tint = Brand.Dim, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("Nenhuma lista carregada", style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+        Text("Adicione sua lista M3U em Fontes.", style = MaterialTheme.typography.bodyMedium, color = Brand.Dim)
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = onOpenFontes, colors = ButtonDefaults.buttonColors(containerColor = Brand.Red, contentColor = Brand.OnRed)) {
+            Text("Abrir Fontes", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun FontesScreen(vm: PegahViewModel) {
     val scroll = rememberScrollState()
     Column(Modifier.screenBackground().verticalScroll(scroll).padding(20.dp)) {
         Text("Fontes e ajustes", style = MaterialTheme.typography.headlineLarge, color = Brand.Text)
         Spacer(Modifier.height(16.dp))
-        listOf(
-            "Minha lista 1" to "Link M3U ou conta Xtream",
-            "Addons Stremio" to "Cole o manifest.json",
-            "Chave TMDB" to "Sinopse, capa, nota e trailer",
-            "Chave OMDb" to "Notas IMDb e Rotten Tomatoes",
-        ).forEach { (t, d) ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Text(t, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
-                Text(d, style = MaterialTheme.typography.labelSmall, color = Brand.Dim)
-                Spacer(Modifier.height(8.dp))
-                var v by rememberSaveable { mutableStateOf("") }
-                OutlinedTextField(
-                    value = v, onValueChange = { v = it },
-                    placeholder = { Text("colar aqui", color = Brand.Dim) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Brand.Red, unfocusedBorderColor = Brand.Line,
-                        focusedTextColor = Brand.Text, unfocusedTextColor = Brand.Text,
-                    ),
-                )
-            }
-        }
+        FieldBlock("Lista M3U", "Cole o link da sua lista (termina em .m3u / .m3u8)", vm.m3uUrl) { vm.m3uUrl = it }
+        FieldBlock("Chave TMDB", "Sinopse, capa, nota e trailer (themoviedb.org)", vm.tmdbKey) { vm.tmdbKey = it }
+        FieldBlock("Chave OMDb", "Notas IMDb e Rotten Tomatoes (omdbapi.com)", vm.omdbKey) { vm.omdbKey = it }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = {}, modifier = Modifier.fillMaxWidth().height(50.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Brand.Red, contentColor = Brand.OnRed)) {
-            Text("Salvar e carregar", style = MaterialTheme.typography.labelLarge)
+        Button(
+            onClick = { vm.saveAndLoad() }, enabled = !vm.loading,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand.Red, contentColor = Brand.OnRed),
+        ) {
+            Text(if (vm.loading) "Carregando…" else "Salvar e carregar", style = MaterialTheme.typography.labelLarge)
         }
+        vm.error?.let { Text(it, color = Brand.Red, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp)) }
+        if (vm.items.isNotEmpty()) Text(
+            "Carregado: ${vm.liveChannels.size} canais, ${vm.movies.size} filmes, ${vm.series.size} séries.",
+            color = Brand.Green, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp),
+        )
         Text(
             "As listas e chaves ficam só neste aparelho. O app não traz canais/filmes embutidos.",
             style = MaterialTheme.typography.labelSmall, color = Brand.Dim, modifier = Modifier.padding(top = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun FieldBlock(title: String, desc: String, value: String, onChange: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+        Text(desc, style = MaterialTheme.typography.labelSmall, color = Brand.Dim)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = value, onValueChange = onChange,
+            placeholder = { Text("colar aqui", color = Brand.Dim) },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Brand.Red, unfocusedBorderColor = Brand.Line,
+                focusedTextColor = Brand.Text, unfocusedTextColor = Brand.Text,
+            ),
         )
     }
 }
@@ -290,13 +309,15 @@ private data class Tab(val id: String, val label: String, val icon: ImageVector)
 fun PegahApp() {
     val tabs = listOf(
         Tab("home", "Início", Icons.Filled.Home),
+        Tab("tv", "TV", Icons.Filled.LiveTv),
         Tab("esportes", "Esportes", Icons.Filled.SportsSoccer),
         Tab("filmes", "Filmes", Icons.Filled.Movie),
         Tab("series", "Séries", Icons.Filled.Tv),
         Tab("animes", "Animes", Icons.Filled.Star),
     )
+    val vm: PegahViewModel = viewModel()
     var tab by rememberSaveable { mutableStateOf("home") }
-    var overlay by rememberSaveable { mutableStateOf<String?>(null) } // "canais" | "fontes"
+    var overlay by rememberSaveable { mutableStateOf<String?>(null) } // "fontes"
     var playing by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (playing != null) {
@@ -326,14 +347,14 @@ fun PegahApp() {
     ) { pad ->
         Box(Modifier.padding(pad)) {
             when (overlay) {
-                "canais" -> BackScaffold("Canais", { overlay = null }) { CanaisScreen { playing = Sample.DEMO_STREAM } }
-                "fontes" -> BackScaffold("Fontes", { overlay = null }) { FontesScreen() }
+                "fontes" -> BackScaffold("Fontes", { overlay = null }) { FontesScreen(vm) }
                 else -> when (tab) {
                     "home" -> HomeScreen(
-                        onOpenCanais = { overlay = "canais" },
+                        onOpenCanais = { tab = "tv" },
                         onOpenFontes = { overlay = "fontes" },
                         onPlay = { playing = Sample.DEMO_STREAM },
                     )
+                    "tv" -> CanaisScreen(vm, onPlay = { playing = it }, onOpenFontes = { overlay = "fontes" })
                     "esportes" -> EsportesScreen { playing = Sample.DEMO_STREAM }
                     "filmes" -> BrowseScreen("Filmes", Poster("A Última Estrada", "2026 · Aventura", pal[0].first, pal[0].second),
                         listOf("Em alta" to Sample.filmes, "Bem avaliados" to Sample.series)) { playing = Sample.DEMO_STREAM }
