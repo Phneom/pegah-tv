@@ -8,77 +8,112 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pegah.tv.data.model.MediaItem
 import com.pegah.tv.data.model.MediaKind
+import com.pegah.tv.data.model.Source
 import com.pegah.tv.data.playlist.M3uParser
+import com.pegah.tv.data.playlist.XtLive
+import com.pegah.tv.data.playlist.XtVod
+import com.pegah.tv.data.playlist.Xtream
 import com.pegah.tv.data.store.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * Estado do app: guarda a lista/chaves no aparelho (DataStore), baixa e lê a lista M3U
- * e separa os itens por tipo (TV ao vivo, filmes, séries) para as telas.
+ * Estado do app. Fontes no estilo Saimo: link de Canais + link de Filmes/Séries (M3U ou .dev),
+ * OU conta Xtream. Baixa, lê e separa por tipo para as telas (TV, Filmes, Séries, Animes).
  */
 class PegahViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
         .build()
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    var m3uUrl by mutableStateOf("")
+    // campos editáveis na tela Fontes
+    var canaisUrl by mutableStateOf("")
+    var vodUrl by mutableStateOf("")
+    var xtHost by mutableStateOf("")
+    var xtUser by mutableStateOf("")
+    var xtPass by mutableStateOf("")
     var tmdbKey by mutableStateOf("")
     var omdbKey by mutableStateOf("")
 
-    var loading by mutableStateOf(false)
-        private set
-    var error by mutableStateOf<String?>(null)
-        private set
-    var items by mutableStateOf<List<MediaItem>>(emptyList())
-        private set
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var items by mutableStateOf<List<MediaItem>>(emptyList()); private set
 
     val liveChannels: List<MediaItem> get() = items.filter { it.kind == MediaKind.LIVE }
     val movies: List<MediaItem> get() = items.filter { it.kind == MediaKind.MOVIE }
     val series: List<MediaItem> get() = items.filter { it.kind == MediaKind.SERIES }
+    val animes: List<MediaItem> get() = series.filter {
+        (it.group ?: "").contains("anime", true) || it.title.contains("anime", true)
+    }
 
     init {
         viewModelScope.launch {
-            m3uUrl = store.sourcesJson.first().let { if (it == "[]") "" else it }
-            tmdbKey = store.tmdbKey.first()
-            omdbKey = store.omdbKey.first()
-            if (m3uUrl.isNotBlank()) load()
+            canaisUrl = store.canaisUrl.first(); vodUrl = store.vodUrl.first()
+            xtHost = store.xtHost.first(); xtUser = store.xtUser.first(); xtPass = store.xtPass.first()
+            tmdbKey = store.tmdbKey.first(); omdbKey = store.omdbKey.first()
+            if (hasSource()) load()
         }
     }
 
+    private fun hasSource() = xtHost.isNotBlank() || canaisUrl.isNotBlank() || vodUrl.isNotBlank()
+
     fun saveAndLoad() {
         viewModelScope.launch {
-            store.setSourcesJson(m3uUrl)
-            store.setTmdbKey(tmdbKey)
-            store.setOmdbKey(omdbKey)
+            store.save(canaisUrl.trim(), vodUrl.trim(), xtHost.trim(), xtUser.trim(), xtPass.trim(), tmdbKey.trim(), omdbKey.trim())
             load()
         }
     }
 
+    private suspend fun httpGet(url: String): String = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw RuntimeException("HTTP ${r.code}")
+            r.body?.string().orEmpty()
+        }
+    }
+
     private suspend fun load() {
-        val url = m3uUrl.trim()
-        if (url.isBlank()) return
         loading = true; error = null
+        val out = mutableListOf<MediaItem>()
+        val problems = mutableListOf<String>()
         try {
-            val body = withContext(Dispatchers.IO) {
-                http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                    if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
-                    resp.body?.string().orEmpty()
-                }
+            if (xtHost.isNotBlank() && xtUser.isNotBlank() && xtPass.isNotBlank()) {
+                val s = Source.Xtream("xt", "Xtream", xtHost.trim().trimEnd('/'), xtUser.trim(), xtPass.trim())
+                runCatching {
+                    val live = json.decodeFromString<List<XtLive>>(httpGet(Xtream.liveStreamsUrl(s)))
+                    out += live.map { Xtream.toLive(s, it) }
+                }.onFailure { problems += "canais Xtream: ${it.message}" }
+                runCatching {
+                    val vod = json.decodeFromString<List<XtVod>>(httpGet(Xtream.vodStreamsUrl(s)))
+                    out += vod.map { Xtream.toMovie(s, it) }
+                }.onFailure { problems += "filmes Xtream: ${it.message}" }
+            } else {
+                if (canaisUrl.isNotBlank()) runCatching {
+                    out += M3uParser.parse("canais", httpGet(canaisUrl.trim())).map { it.copy(kind = MediaKind.LIVE) }
+                }.onFailure { problems += "canais: ${it.message}" }
+                if (vodUrl.isNotBlank()) runCatching {
+                    out += M3uParser.parse("vod", httpGet(vodUrl.trim())).map {
+                        if (it.kind == MediaKind.UNKNOWN) it.copy(kind = MediaKind.MOVIE) else it
+                    }
+                }.onFailure { problems += "filmes/séries: ${it.message}" }
             }
-            val parsed = withContext(Dispatchers.Default) { M3uParser.parse("m3u", body) }
-            items = parsed
-            if (parsed.isEmpty()) error = "A lista foi baixada mas não tem itens legíveis (formato M3U?)."
+            items = out
+            error = when {
+                out.isEmpty() && problems.isEmpty() -> "Nada carregado. Confira os links em Fontes."
+                out.isEmpty() -> "Não consegui carregar: ${problems.joinToString("; ")}"
+                problems.isNotEmpty() -> "Parte carregou. Avisos: ${problems.joinToString("; ")}"
+                else -> null
+            }
         } catch (e: Exception) {
-            error = "Não consegui carregar a lista: ${e.message}"
-            items = emptyList()
+            error = "Falha ao carregar: ${e.message}"; items = emptyList()
         } finally {
             loading = false
         }

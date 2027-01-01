@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -232,6 +235,34 @@ private fun CanaisScreen(vm: PegahViewModel, onPlay: (String) -> Unit, onOpenFon
 }
 
 @Composable
+private fun VodScreen(title: String, list: List<MediaItem>, loading: Boolean, onPlay: (String) -> Unit, onOpenFontes: () -> Unit) {
+    Column(Modifier.screenBackground()) {
+        Text(title, style = MaterialTheme.typography.headlineLarge, color = Brand.Text,
+            modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp))
+        when {
+            loading -> Text("Carregando…", color = Brand.Dim, modifier = Modifier.padding(20.dp))
+            list.isEmpty() -> EmptyHint(onOpenFontes)
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                gridItems(list) { m ->
+                    val c = pal[(m.title.hashCode() and 0x7fffffff) % pal.size]
+                    Column(Modifier.clickable { onPlay(m.streamUrl) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.66f).clip(RoundedCornerShape(14.dp))
+                            .background(Brush.linearGradient(listOf(c.first, c.second))))
+                        Spacer(Modifier.height(6.dp))
+                        Text(m.title, style = MaterialTheme.typography.labelSmall, color = Brand.Text, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyHint(onOpenFontes: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Filled.LiveTv, null, tint = Brand.Dim, modifier = Modifier.size(40.dp))
@@ -250,8 +281,20 @@ private fun FontesScreen(vm: PegahViewModel) {
     val scroll = rememberScrollState()
     Column(Modifier.screenBackground().verticalScroll(scroll).padding(20.dp)) {
         Text("Fontes e ajustes", style = MaterialTheme.typography.headlineLarge, color = Brand.Text)
-        Spacer(Modifier.height(16.dp))
-        FieldBlock("Lista M3U", "Cole o link da sua lista (termina em .m3u / .m3u8)", vm.m3uUrl) { vm.m3uUrl = it }
+        Spacer(Modifier.height(4.dp))
+        Text("Cole seus links (M3U ou .dev), igual ao Saimo. Ou use uma conta Xtream.",
+            style = MaterialTheme.typography.bodyMedium, color = Brand.Dim)
+        Spacer(Modifier.height(12.dp))
+        Text("Links (M3U ou .dev)", style = MaterialTheme.typography.titleLarge, color = Brand.Red)
+        FieldBlock("Canais (TV ao vivo)", "Ex.: https://…/canais ou link .m3u", vm.canaisUrl) { vm.canaisUrl = it }
+        FieldBlock("Filmes e séries", "Ex.: https://…/filmes ou link .m3u", vm.vodUrl) { vm.vodUrl = it }
+        Spacer(Modifier.height(6.dp))
+        Text("Ou conta Xtream", style = MaterialTheme.typography.titleLarge, color = Brand.Red)
+        FieldBlock("Servidor", "http://servidor:porta", vm.xtHost) { vm.xtHost = it }
+        FieldBlock("Usuário", "seu usuário", vm.xtUser) { vm.xtUser = it }
+        FieldBlock("Senha", "sua senha", vm.xtPass) { vm.xtPass = it }
+        Spacer(Modifier.height(6.dp))
+        Text("Capas, notas e trailer", style = MaterialTheme.typography.titleLarge, color = Brand.Red)
         FieldBlock("Chave TMDB", "Sinopse, capa, nota e trailer (themoviedb.org)", vm.tmdbKey) { vm.tmdbKey = it }
         FieldBlock("Chave OMDb", "Notas IMDb e Rotten Tomatoes (omdbapi.com)", vm.omdbKey) { vm.omdbKey = it }
         Spacer(Modifier.height(8.dp))
@@ -356,12 +399,9 @@ fun PegahApp() {
                     )
                     "tv" -> CanaisScreen(vm, onPlay = { playing = it }, onOpenFontes = { overlay = "fontes" })
                     "esportes" -> EsportesScreen { playing = Sample.DEMO_STREAM }
-                    "filmes" -> BrowseScreen("Filmes", Poster("A Última Estrada", "2026 · Aventura", pal[0].first, pal[0].second),
-                        listOf("Em alta" to Sample.filmes, "Bem avaliados" to Sample.series)) { playing = Sample.DEMO_STREAM }
-                    "series" -> BrowseScreen("Séries", Poster("Maré Baixa", "3 temporadas", pal[1].first, pal[1].second),
-                        listOf("Continuar" to Sample.series, "Bem avaliadas" to Sample.filmes)) { playing = Sample.DEMO_STREAM }
-                    "animes" -> BrowseScreen("Animes", Poster("Fenda Zero", "T1 · 12 eps", pal[2].first, pal[2].second),
-                        listOf("Da temporada" to Sample.animes, "Clássicos" to Sample.series)) { playing = Sample.DEMO_STREAM }
+                    "filmes" -> VodScreen("Filmes", vm.movies, vm.loading, onPlay = { playing = it }, onOpenFontes = { overlay = "fontes" })
+                    "series" -> VodScreen("Séries", vm.series, vm.loading, onPlay = { playing = it }, onOpenFontes = { overlay = "fontes" })
+                    "animes" -> VodScreen("Animes", vm.animes, vm.loading, onPlay = { playing = it }, onOpenFontes = { overlay = "fontes" })
                 }
             }
         }
