@@ -16,6 +16,7 @@ private val Context.dataStore by preferencesDataStore(name = "pegah_settings")
 
 class SettingsStore(private val context: Context) {
     private object K {
+        val M3U = stringPreferencesKey("m3u_url")
         val CANAIS = stringPreferencesKey("canais_url")
         val VOD = stringPreferencesKey("vod_url")
         val XT_HOST = stringPreferencesKey("xt_host")
@@ -25,6 +26,7 @@ class SettingsStore(private val context: Context) {
         val OMDB = stringPreferencesKey("omdb_key")
     }
 
+    val m3uUrl: Flow<String> = context.dataStore.data.map { it[K.M3U] ?: "" }
     val canaisUrl: Flow<String> = context.dataStore.data.map { it[K.CANAIS] ?: "" }
     val vodUrl: Flow<String> = context.dataStore.data.map { it[K.VOD] ?: "" }
     val xtHost: Flow<String> = context.dataStore.data.map { it[K.XT_HOST] ?: "" }
@@ -34,10 +36,10 @@ class SettingsStore(private val context: Context) {
     val omdbKey: Flow<String> = context.dataStore.data.map { it[K.OMDB] ?: "" }
 
     suspend fun save(
-        canais: String, vod: String, xtHost: String, xtUser: String, xtPass: String,
+        m3u: String, canais: String, vod: String, xtHost: String, xtUser: String, xtPass: String,
         tmdb: String, omdb: String,
     ) = context.dataStore.edit {
-        it[K.CANAIS] = canais; it[K.VOD] = vod
+        it[K.M3U] = m3u; it[K.CANAIS] = canais; it[K.VOD] = vod
         it[K.XT_HOST] = xtHost; it[K.XT_USER] = xtUser; it[K.XT_PASS] = xtPass
         it[K.TMDB] = tmdb; it[K.OMDB] = omdb
     }

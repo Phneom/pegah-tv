@@ -36,6 +36,7 @@ class PegahViewModel(app: Application) : AndroidViewModel(app) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     // campos editáveis na tela Fontes
+    var m3uUrl by mutableStateOf("")
     var canaisUrl by mutableStateOf("")
     var vodUrl by mutableStateOf("")
     var xtHost by mutableStateOf("")
@@ -57,6 +58,7 @@ class PegahViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            m3uUrl = store.m3uUrl.first()
             canaisUrl = store.canaisUrl.first(); vodUrl = store.vodUrl.first()
             xtHost = store.xtHost.first(); xtUser = store.xtUser.first(); xtPass = store.xtPass.first()
             tmdbKey = store.tmdbKey.first(); omdbKey = store.omdbKey.first()
@@ -64,11 +66,11 @@ class PegahViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun hasSource() = xtHost.isNotBlank() || canaisUrl.isNotBlank() || vodUrl.isNotBlank()
+    private fun hasSource() = xtHost.isNotBlank() || m3uUrl.isNotBlank() || canaisUrl.isNotBlank() || vodUrl.isNotBlank()
 
     fun saveAndLoad() {
         viewModelScope.launch {
-            store.save(canaisUrl.trim(), vodUrl.trim(), xtHost.trim(), xtUser.trim(), xtPass.trim(), tmdbKey.trim(), omdbKey.trim())
+            store.save(m3uUrl.trim(), canaisUrl.trim(), vodUrl.trim(), xtHost.trim(), xtUser.trim(), xtPass.trim(), tmdbKey.trim(), omdbKey.trim())
             load()
         }
     }
@@ -96,6 +98,11 @@ class PegahViewModel(app: Application) : AndroidViewModel(app) {
                     out += vod.map { Xtream.toMovie(s, it) }
                 }.onFailure { problems += "filmes Xtream: ${it.message}" }
             } else {
+                if (m3uUrl.isNotBlank()) runCatching {
+                    out += M3uParser.parse("m3u", httpGet(m3uUrl.trim())).map {
+                        if (it.kind == MediaKind.UNKNOWN) it.copy(kind = MediaKind.LIVE) else it
+                    }
+                }.onFailure { problems += "M3U: ${it.message}" }
                 if (canaisUrl.isNotBlank()) runCatching {
                     out += M3uParser.parse("canais", httpGet(canaisUrl.trim())).map { it.copy(kind = MediaKind.LIVE) }
                 }.onFailure { problems += "canais: ${it.message}" }

@@ -282,21 +282,29 @@ private fun FontesScreen(vm: PegahViewModel) {
     Column(Modifier.screenBackground().verticalScroll(scroll).padding(20.dp)) {
         Text("Fontes e ajustes", style = MaterialTheme.typography.headlineLarge, color = Brand.Text)
         Spacer(Modifier.height(4.dp))
-        Text("Cole seus links (M3U ou .dev), igual ao Saimo. Ou use uma conta Xtream.",
+        Text("Use UMA das opções abaixo. O link precisa abrir como texto começando com #EXTM3U.",
             style = MaterialTheme.typography.bodyMedium, color = Brand.Dim)
-        Spacer(Modifier.height(12.dp))
-        Text("Links (M3U ou .dev)", style = MaterialTheme.typography.titleLarge, color = Brand.Red)
-        FieldBlock("Canais (TV ao vivo)", "Ex.: https://…/canais ou link .m3u", vm.canaisUrl) { vm.canaisUrl = it }
-        FieldBlock("Filmes e séries", "Ex.: https://…/filmes ou link .m3u", vm.vodUrl) { vm.vodUrl = it }
-        Spacer(Modifier.height(6.dp))
-        Text("Ou conta Xtream", style = MaterialTheme.typography.titleLarge, color = Brand.Red)
-        FieldBlock("Servidor", "http://servidor:porta", vm.xtHost) { vm.xtHost = it }
-        FieldBlock("Usuário", "seu usuário", vm.xtUser) { vm.xtUser = it }
-        FieldBlock("Senha", "sua senha", vm.xtPass) { vm.xtPass = it }
-        Spacer(Modifier.height(6.dp))
-        Text("Capas, notas e trailer", style = MaterialTheme.typography.titleLarge, color = Brand.Red)
-        FieldBlock("Chave TMDB", "Sinopse, capa, nota e trailer (themoviedb.org)", vm.tmdbKey) { vm.tmdbKey = it }
-        FieldBlock("Chave OMDb", "Notas IMDb e Rotten Tomatoes (omdbapi.com)", vm.omdbKey) { vm.omdbKey = it }
+        Spacer(Modifier.height(14.dp))
+
+        SourceSection("1 · Lista M3U (um link só)", "Uma lista única com tudo (canais + filmes + séries).") {
+            FieldBlock("Link M3U", "https://… .m3u ou .m3u8", vm.m3uUrl) { vm.m3uUrl = it }
+        }
+        Divider()
+        SourceSection("2 · Links separados (estilo Saimo)", "Um link para os canais e outro para filmes/séries.") {
+            FieldBlock("Canais (TV ao vivo)", "link dos canais", vm.canaisUrl) { vm.canaisUrl = it }
+            FieldBlock("Filmes e séries", "link dos filmes/séries", vm.vodUrl) { vm.vodUrl = it }
+        }
+        Divider()
+        SourceSection("3 · Conta Xtream", "Servidor + usuário + senha do provedor.") {
+            FieldBlock("Servidor", "http://servidor:porta", vm.xtHost) { vm.xtHost = it }
+            FieldBlock("Usuário", "seu usuário", vm.xtUser) { vm.xtUser = it }
+            FieldBlock("Senha", "sua senha", vm.xtPass) { vm.xtPass = it }
+        }
+        Divider()
+        SourceSection("Capas, notas e trailer", "Opcional — destrava sinopse, nota e trailer.") {
+            FieldBlock("Chave TMDB", "themoviedb.org", vm.tmdbKey) { vm.tmdbKey = it }
+            FieldBlock("Chave OMDb", "omdbapi.com", vm.omdbKey) { vm.omdbKey = it }
+        }
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = { vm.saveAndLoad() }, enabled = !vm.loading,
@@ -315,6 +323,20 @@ private fun FontesScreen(vm: PegahViewModel) {
             style = MaterialTheme.typography.labelSmall, color = Brand.Dim, modifier = Modifier.padding(top = 14.dp),
         )
     }
+}
+
+@Composable
+private fun SourceSection(title: String, desc: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, color = Brand.Red)
+        Text(desc, style = MaterialTheme.typography.labelSmall, color = Brand.Dim)
+        content()
+    }
+}
+
+@Composable
+private fun Divider() {
+    HorizontalDivider(color = Brand.Line, modifier = Modifier.padding(vertical = 10.dp))
 }
 
 @Composable
